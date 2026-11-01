@@ -1122,6 +1122,12 @@
                     <aside
                       class="border-l border-gray-200 pl-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
                       aria-label="Post statistics">
+                       <div class="mb-1 flex items-center gap-1.5 py-1" :title="`${tweet.postorder + 1}/${rawReplies.length}`"
+                        :aria-label="`${tweet.postorder + 1}/${rawReplies.length}` + ' replies'">
+                        
+                        <span class="min-w-0 text-[10px] leading-tight"
+                          x-text="`${tweet.postorder + 1}/${rawReplies.length}`"></span>
+                      </div>
                       <div class="mb-1 flex items-center gap-1.5 py-1" :title="formatDateTime(tweet.createdAt)"
                         :aria-label="'Posted ' + formatDistance(new Date(tweet.createdAt))">
                         <svg aria-hidden="true" class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none"
@@ -1938,7 +1944,6 @@
     function tweetFeed() {
       const videoLoads = new Map();
       const threadChecks = new Map();
-      let postPublication = Promise.resolve();
       return {
         fallbackAvatar,
         tweets: [],
@@ -2030,7 +2035,7 @@
         firstLoad: Date.now() * 1000,
         latestTimeUs: 0,
         numSeconds: 60,
-        numToTrack: 25,
+        numToTrack: 5,
         maxTweets: 100,
         calculating: false,
         collections: {},
@@ -2868,6 +2873,7 @@
             hour: '2-digit', minute: '2-digit'
           });
         },
+      
         resetTweets() {
           const params = new URLSearchParams(window.location.search);
           const postUri = params.get("postUri") || (params.get("link") && this.showOnlyUri);
@@ -3116,29 +3122,21 @@
             this.likeTracker[uri].likeCountHistory.push({ x: Date.now(), y: (this.likeTracker[uri].likeHistoryLength / this.numSeconds).toFixed(3) })
             if (!this.likeTracker[uri]?.content && this.likeTracker[uri].trackedLikeCount == this.postThreshold) {
               const [_, __, repo, collection, rkey] = uri.split("/");
-              // Reserve order when a post qualifies, before its media loads.
-              const postorder = this.postorder++;
-              const previousPublication = postPublication;
-              let finishPublication;
-              postPublication = new Promise(resolve => { finishPublication = resolve; });
               try {
                 const newTweet = await this.getPostExpanded(likeCid, uri);
-                await previousPublication;
                 if (!newTweet) return;
-                newTweet.postorder = postorder;
+                this.postorder++;
                 // if (newTweet.quotePost) // console.log({ newTweet })
                 if (this.likeTracker[uri]) {
+                  const { trackedLikeCount, timesUs } = this.likeTracker[uri];
                   this.likeTracker[uri] = {
-                    ...this.likeTracker[uri],
                     ...newTweet,
+                    trackedLikeCount,
+                    timesUs,
                   };
                 }
               } catch (err) {
                 console.error(err);
-              } finally {
-                // A failed post also releases its place, in qualification order.
-                await previousPublication;
-                finishPublication();
               }
 
             }

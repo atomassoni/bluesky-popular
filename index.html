@@ -73,14 +73,9 @@
       },
       async deleteExpired(cutoff) {
         const records = readSeenPosts();
-        // remove any posts with no likes in this session viewed more than 6 hours ago
-        const unpopularCutoff = Date.now() - 1000 * 60 *60 * 6
         const expiredUris = Object.keys(records).filter(uri => {
           const viewedAt = Number(records[uri]?.viewedAt);
-          const likeCount = Number(records[uri]?.currentLikes);
-          // remove any posts with no likes in this session viewed more than 6 hours ago
-          const unpopular = viewedAt > unpopularCutoff && likeCount == 0;
-          return Number.isFinite(viewedAt) && (viewedAt < cutoff || unpopular) ;
+          return Number.isFinite(viewedAt) && viewedAt < cutoff ;
         });
         
         if (expiredUris.length) {
@@ -88,6 +83,28 @@
           writeSeenPosts(records);
         }
         return expiredUris;
+      },
+      async deleteUnpopular() {
+        const records = readSeenPosts();
+        // remove any posts with no likes in this session viewed more than 6 hours ago
+        const unpopularCutoff = Date.now() - 1000 * 60 *60 * 6
+        const expiredUris = Object.keys(records).filter(uri => {
+          const viewedAt = Number(records[uri]?.viewedAt);
+          const likeCount = Number(records[uri]?.currentLikes);
+          // remove any posts with no likes in this session viewed more than 6 hours ago
+          const unpopular = viewedAt > unpopularCutoff && likeCount == 0;
+          return Number.isFinite(viewedAt) && ( unpopular) ;
+        });
+        
+        if (expiredUris.length) {
+          expiredUris.forEach(uri => delete records[uri]);
+          writeSeenPosts(records);
+        }
+        return expiredUris;
+      },
+      async reloadPage() {
+        await seenPostsStorage.deleteUnpopular()
+        window.location.reload();
       },
       subscribe(listener) {
         seenPostsListeners.add(listener);

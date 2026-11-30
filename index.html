@@ -75,9 +75,9 @@
         const records = readSeenPosts();
         const expiredUris = Object.keys(records).filter(uri => {
           const viewedAt = Number(records[uri]?.viewedAt);
-          return Number.isFinite(viewedAt) && viewedAt < cutoff ;
+          return Number.isFinite(viewedAt) && viewedAt < cutoff;
         });
-        
+
         if (expiredUris.length) {
           expiredUris.forEach(uri => delete records[uri]);
           writeSeenPosts(records);
@@ -87,15 +87,15 @@
       async deleteUnpopular() {
         const records = readSeenPosts();
         // remove any posts with no likes in this session viewed more than 6 hours ago
-        const unpopularCutoff = Date.now() - 1000 * 60 *60 * 6
+        const unpopularCutoff = Date.now() - 1000 * 60 * 60 * 6
         const expiredUris = Object.keys(records).filter(uri => {
           const viewedAt = Number(records[uri]?.viewedAt);
           const likeCount = Number(records[uri]?.currentLikes);
           // remove any posts with no likes in this session viewed more than 6 hours ago
           const unpopular = viewedAt > unpopularCutoff && likeCount == 0;
-          return Number.isFinite(viewedAt) && ( unpopular) ;
+          return Number.isFinite(viewedAt) && (unpopular);
         });
-        
+
         if (expiredUris.length) {
           expiredUris.forEach(uri => delete records[uri]);
           writeSeenPosts(records);
@@ -112,7 +112,7 @@
         return { unsubscribe: () => seenPostsListeners.delete(listener) };
       },
     };
-    
+
     window.addEventListener('storage', event => {
       if (event.key === seenPostsStorageKey || event.key === null) notifySeenPostsListeners();
     });
@@ -401,8 +401,7 @@
           <div class="flex cursor-pointer flex-col-reverse items-center gap-0.5"
             :title="`${dot.likeHistoryLength} likes`" :aria-label="`${dot.likeHistoryLength} likes`">
             <template x-for="count in dot.likeHistoryLength" :key="`${dot.link}-${count}`">
-              <span class="h-1.5 w-1.5 rounded-full"
-                :class=getDotClass(dot)></span>
+              <span class="h-1.5 w-1.5 rounded-full" :class=getDotClass(dot)></span>
             </template>
           </div>
         </template>
@@ -1145,9 +1144,10 @@
                     <aside
                       class="border-l border-gray-200 pl-2 text-xs text-gray-500 dark:border-gray-700 dark:text-gray-400"
                       aria-label="Post statistics">
-                       <div class="mb-1 flex items-center gap-1.5 py-1" :title="`${tweet.postorder + 1}/${rawReplies.length}`"
+                      <div class="mb-1 flex items-center gap-1.5 py-1"
+                        :title="`${tweet.postorder + 1}/${rawReplies.length}`"
                         :aria-label="`${tweet.postorder + 1}/${rawReplies.length}` + ' replies'">
-                        
+
                         <span class="min-w-0 text-[10px] leading-tight"
                           x-text="`${tweet.postorder + 1}/${rawReplies.length}`"></span>
                       </div>
@@ -1884,9 +1884,10 @@
   <section x-cloak x-show="tweets?.length >= maxTweets"
     class="mx-4 mb-6 rounded-xl border border-amber-300 bg-amber-50 p-5 text-center text-amber-950 shadow-sm dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
     aria-live="polite">
-    <h2 class="text-lg font-semibold">You’ve reached 100 posts</h2>
-    <p class="mt-1 text-sm">You might be doom scrolling.</p>
-    <button type="button" @click="reloadPage()"
+    <h2 class="text-lg font-semibold"> <span x-text="`You've reached ${maxTweets} posts`"></span>
+    </h2>
+    <p class="mt-1 text-sm">Done yet?</p>
+    <button type="button" @click="window.window.seenPostsStorage.reloadPage()"
       class="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400">
       Refresh page to continue
     </button>
@@ -2059,7 +2060,7 @@
         latestTimeUs: 0,
         numSeconds: 60,
         numToTrack: 5,
-        maxTweets: 100,
+        maxTweets: 50,
         calculating: false,
         collections: {},
         postThreshold: 10,
@@ -2672,7 +2673,7 @@
           this.seenPostsSubscription?.unsubscribe();
           this.seenPostsSubscription = window.seenPostsStorage.subscribe(posts => {
             this.seenPosts = posts;
-            this.seenPostsIndex = new Set([...posts.map(post=>post.uri)])
+            this.seenPostsIndex = new Set([...posts.map(post => post.uri)])
             this.seenPostsLoaded = true;
             this.scheduleStorageStateRefresh();
           });
@@ -2896,7 +2897,7 @@
             hour: '2-digit', minute: '2-digit'
           });
         },
-      
+
         resetTweets() {
           const params = new URLSearchParams(window.location.search);
           const postUri = params.get("postUri") || (params.get("link") && this.showOnlyUri);

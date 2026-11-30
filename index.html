@@ -91,11 +91,11 @@
         const expiredUris = Object.keys(records).filter(uri => {
           const viewedAt = Number(records[uri]?.viewedAt);
           const likeCount = Number(records[uri]?.currentLikes);
+          console.log("like count", likeCount)
           // remove any posts with no likes in this session viewed more than 6 hours ago
           const unpopular = viewedAt > unpopularCutoff && likeCount == 0;
           return Number.isFinite(viewedAt) && (unpopular);
         });
-
         if (expiredUris.length) {
           expiredUris.forEach(uri => delete records[uri]);
           writeSeenPosts(records);
@@ -103,7 +103,7 @@
         return expiredUris;
       },
       async reloadPage() {
-        await seenPostsStorage.deleteUnpopular()
+        await window.seenPostsStorage.deleteUnpopular()
         window.location.reload();
       },
       subscribe(listener) {

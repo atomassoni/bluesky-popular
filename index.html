@@ -284,6 +284,13 @@
                 </svg>
               </p>
             </li>
+                  <li>
+              <p @click="window.seenPostsStorage.reloadPage()"
+                class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
+               >
+                Reload posts
+              </p>
+            </li>
             <li>
               <p @click="menu.showSeenPostsExplorer = menu.showSeenPostsExplorer === false; open = false"
                 class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
@@ -320,6 +327,7 @@
                 </svg>
               </p>
             </li>
+
             <li>
               <p @click="menu.showAllLanguages = !menu.showAllLanguages; open = false"
                 class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
@@ -1887,7 +1895,7 @@
     <h2 class="text-lg font-semibold"> <span x-text="`You've reached ${maxTweets} posts`"></span>
     </h2>
     <p class="mt-1 text-sm">Done yet?</p>
-    <button type="button" @click="window.window.seenPostsStorage.reloadPage()"
+    <button type="button" @click="window.seenPostsStorage.reloadPage()"
       class="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400">
       Refresh page to continue
     </button>

@@ -24,6 +24,8 @@
 
     const seenPostsStorageKey = 'bluesky.seenPosts.v1';
     const seenPostsListeners = new Set();
+    window.seenPostListeners = seenPostsListeners
+    window.seenPostsStorageKey = seenPostsStorageKey
     const readSeenPosts = () => {
       try {
         const records = JSON.parse(localStorage.getItem(seenPostsStorageKey) || '{}');
@@ -33,6 +35,8 @@
         return {};
       }
     };
+    window.readSeenPosts = readSeenPosts
+    
     const notifySeenPostsListeners = () => {
       const records = Object.values(readSeenPosts());
       seenPostsListeners.forEach(listener => listener(records));
@@ -41,7 +45,8 @@
       localStorage.setItem(seenPostsStorageKey, JSON.stringify(records));
       notifySeenPostsListeners();
     };
-
+    window.writeSeenPosts = writeSeenPosts
+    window.notifySeenPostsListeners = notifySeenPostsListeners
     window.seenPostsStorage = {
       async get(uri) {
         return readSeenPosts()[uri];
@@ -84,28 +89,8 @@
         }
         return expiredUris;
       },
-      async deleteUnpopular() {
-        const records = readSeenPosts();
-        // remove any posts with no likes in this session viewed more than 6 hours ago
-        const unpopularCutoff = Date.now() - 1000 * 60 * 60 * 6
-        const expiredUris = Object.keys(records).filter(uri => {
-          const viewedAt = Number(records[uri]?.viewedAt);
-          const likeCount = Number(records[uri]?.currentLikes);
-          console.log("like count", likeCount)
-          // remove any posts with no likes in this session viewed more than 6 hours ago
-          const unpopular = viewedAt > unpopularCutoff && likeCount == 0;
-          return Number.isFinite(viewedAt) && (unpopular);
-        });
-        if (expiredUris.length) {
-          expiredUris.forEach(uri => delete records[uri]);
-          writeSeenPosts(records);
-        }
-        return expiredUris;
-      },
-      async reloadPage() {
-        await window.seenPostsStorage.deleteUnpopular()
-        window.location.reload();
-      },
+
+
       subscribe(listener) {
         seenPostsListeners.add(listener);
         listener(Object.values(readSeenPosts()));
@@ -285,7 +270,7 @@
               </p>
             </li>
             <li>
-              <p @click="window.seenPostsStorage.reloadPage()"
+              <p @click="reloadPage()"
                 class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                 Reload posts
               </p>
@@ -1936,7 +1921,7 @@
     <h2 class="text-lg font-semibold"> <span x-text="`You've reached ${maxTweets} posts`"></span>
     </h2>
     <p class="mt-1 text-sm">Done yet?</p>
-    <button type="button" @click="window.seenPostsStorage.reloadPage()"
+    <button type="button" @click="reloadPage()"
       class="mt-4 rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white hover:bg-amber-500 dark:bg-amber-500 dark:text-amber-950 dark:hover:bg-amber-400">
       Refresh page to continue
     </button>
@@ -2288,6 +2273,27 @@
             this.reportTokensLoading = false;
           }
         },
+        async reloadPage() {
+          await this.deleteUnpopular()
+          window.location.reload();
+        },
+        async deleteUnpopular() {
+          const records = window.readSeenPosts();
+          // remove any posts with no likes in this session viewed more than 6 hours ago
+          const unpopularCutoff = Date.now() - 1000 * 60 * 60 * 6
+          const expiredUris = Object.keys(records).filter(uri => {
+            const viewedAt = Number(records[uri]?.viewedAt);
+            const likeCount = this.likeTracker[uri]?.trackedLikeCount;
+            // remove any posts with no likes in this session viewed more than 6 hours ago
+            const unpopular = viewedAt < unpopularCutoff && !likeCount;
+            return Number.isFinite(viewedAt) && unpopular;
+          });
+          if (expiredUris.length) {
+            expiredUris.forEach(uri => delete records[uri]);
+            writeSeenPosts(records);
+          }
+          return expiredUris;
+        },
         saveSelectedFeed() {
           localStorage.setItem("selectedFeed", this.selectedFeed)
         },
@@ -2401,7 +2407,7 @@
 
             tweet.reportError = "";
             tweet.reported = true;
-            this.recentReports.add(tokenName)
+            this.saveReportName(tokenName);
             if (this.likeTracker[tweet.uri]) this.likeTracker[tweet.uri].reported = true;
             this.reportTweet = null;
           } catch (error) {
@@ -2446,16 +2452,23 @@
 
         },
         loadRecentReports() {
-          const reportString = localStorage.getItem("recentReports")
-          const reports = JSON.parse(reportString)
-          reports?.forEach(reportName => this.recentReports.add(reportName))
-  
+          try {
+            const reports = JSON.parse(localStorage.getItem("recentReports") || "[]");
+            if (Array.isArray(reports)) {
+              reports.filter(name => typeof name === "string" && name.length > 0)
+                .forEach(name => this.recentReports.add(name));
+            }
+          } catch (error) {
+            console.error("Unable to load recent reports.", error);
+          }
         },
         saveReportName(name) {
-          this.recentReports.add(name)
-          const str = JSON.stringify([...this.recentReports])
-          // console.log({ menuString })
-          localStorage.setItem("recentReports", str)
+          this.recentReports.add(name);
+          try {
+            localStorage.setItem("recentReports", JSON.stringify([...this.recentReports]));
+          } catch (error) {
+            console.error("Unable to save recent reports.", error);
+          }
         },
         updateVideoPlayback(video, inView, enabled) {
           if (enabled && inView && video.readyState >= 2) {

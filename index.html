@@ -215,7 +215,7 @@
 
 <body class="bg-white dark:bg-gray-900 min-h-screen flex items-start justify-center">
   <div x-data="tweetFeed" x-init="$watch('open', value => saveMenu())"
-    x-effect="document.body.classList.toggle('overflow-hidden', showModalReplies || showLoginModal || !!activeImageAlt || !!showAuthor); document.body.classList.toggle('seen-posts-explorer-visible', menu.showSeenPostsExplorer !== false)"
+    x-effect="document.body.classList.toggle('overflow-hidden', showModalReplies || showLoginModal || !!reportTweet || !!activeImageAlt || !!showAuthor); document.body.classList.toggle('seen-posts-explorer-visible', menu.showSeenPostsExplorer !== false)"
     id="scroll-container" class="min-h-screen w-full max-w-2xl bg-white dark:bg-gray-900 dark:text-gray-200"
     @scroll.window.debounce.300ms="checkScroll">
     <div x-on:click.away="resetTweets" x-show="menu.showChart" id="chart"></div>
@@ -284,10 +284,9 @@
                 </svg>
               </p>
             </li>
-                  <li>
+            <li>
               <p @click="window.seenPostsStorage.reloadPage()"
-                class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700"
-               >
+                class="flex items-center justify-between px-4 py-2 text-sm text-gray-800 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-700">
                 Reload posts
               </p>
             </li>
@@ -903,6 +902,16 @@
           </button>
           <p x-show="tweet.likeError" x-cloak class="text-sm text-red-600 dark:text-red-400" x-text="tweet.likeError">
           </p>
+          <button x-show="auth.session" class="rounded-md border px-3 py-1.5 text-sm font-medium transition"
+            :class="tweet.reported
+              ? 'border-pink-300 bg-pink-50 text-pink-700 hover:bg-pink-100 dark:border-pink-700 dark:bg-pink-950/40 dark:text-pink-300 dark:hover:bg-pink-900/40'
+              : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'" :disabled="!!tweet.reportPending"
+            @click="openReportModal(tweet)">
+            <span role="status" x-text="tweet.reported ? 'Reported' : 'Report'"></span>
+          </button>
+          <p x-show="tweet.reportError" x-cloak class="text-sm text-red-600 dark:text-red-400"
+            x-text="tweet.reportError">
+          </p>
         </div>
 
         <!-- view replies div -->
@@ -938,6 +947,38 @@
 
     </div>
     </template>
+    <div x-show="reportTweet" x-cloak @keydown.escape.window="closeReportModal()" @click.self="closeReportModal()"
+      class="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
+      <section role="dialog" aria-modal="true" aria-labelledby="report-modal-title"
+        class="max-h-[80vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white p-5 text-gray-900 shadow-2xl dark:bg-gray-800 dark:text-gray-100">
+        <div class="mb-4 flex items-center justify-between gap-4">
+          <h2 id="report-modal-title" class="text-lg font-semibold">Report post</h2>
+          <button type="button" @click="closeReportModal()" :disabled="!!reportTweet?.reportPending"
+            class="rounded border px-3 py-1 disabled:opacity-50">Close</button>
+        </div>
+        <p class="mb-3 text-sm">Choose a reason to send your report.</p>
+        <p x-show="reportTokensLoading" role="status">Loading report reasons…</p>
+        <p x-show="reportTokensError" x-text="reportTokensError" role="alert"
+          class="text-sm text-red-600 dark:text-red-400"></p>
+        <button x-show="reportTokensError" type="button" @click="loadReportTokens()" :disabled="reportTokensLoading"
+          class="my-2 rounded border px-3 py-1">Retry</button>
+        <p x-show="!reportTokensLoading && !reportTokensError && !ozoneReportTokenNames.length">No report reasons
+          available.</p>
+        <div class="space-y-2">
+          <template x-for="token in sortedReportTokens" :key="token.name">
+            <button type="button" @click="reportPost(reportTweet, token.name)" :disabled="!!reportTweet?.reportPending"
+              class="block w-full rounded-lg border border-gray-300 p-3 text-left hover:bg-gray-100 disabled:opacity-50 dark:border-gray-600 dark:hover:bg-gray-700">
+              <span class="block font-medium" x-text="token.name"></span>
+              <span class="mt-1 block text-sm text-gray-600 dark:text-gray-300" x-text="token.description"></span>
+            </button>
+          </template>
+        </div>
+        <p x-show="reportTweet?.reportPending" role="status" class="mt-3 text-sm">Sending report…</p>
+        <p x-show="reportTweet?.reportError" x-text="reportTweet?.reportError" role="alert"
+          class="mt-3 text-sm text-red-600 dark:text-red-400"></p>
+      </section>
+    </div>
+
     <!-- Modal overlay -->
     <div x-show="showModalReplies" x-cloak
       class="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 backdrop-blur-sm">
@@ -2093,6 +2134,16 @@
           status: "",
           session: null,
         },
+        reportTweet: null,
+        reportTokensLoading: false,
+        reportTokensError: "",
+        ozoneReportTokenNames: [],
+        recentReports: new Set(),
+        get sortedReportTokens() {
+          return [...this.ozoneReportTokenNames].sort((left, right) =>
+            Number(this.recentReports.has(right.name)) - Number(this.recentReports.has(left.name))
+          );
+        },
         feeds: [],
         popularTweets: [],
         selectedFeed: -1,
@@ -2131,8 +2182,9 @@
           });
           this.loadMenu()
           this.loadFeeds()
-
           this.loadAuthSession()
+          this.loadReportTokens()
+          this.loadRecentReports();
           this.addVisibilityListeners();
           const params = new URLSearchParams(window.location.search);
           const postUri = params.get("postUri") || params.get("link");
@@ -2225,6 +2277,17 @@
           this.selectedFeed = Number(selectedFeed)
           this.loadFeedInfo(feedPrefs)
         },
+        async loadReportTokens() {
+          this.reportTokensLoading = true;
+          this.reportTokensError = "";
+          try {
+            this.ozoneReportTokenNames = await getOzoneReportTokens();
+          } catch (error) {
+            this.reportTokensError = error.message || "Unable to load report reasons.";
+          } finally {
+            this.reportTokensLoading = false;
+          }
+        },
         saveSelectedFeed() {
           localStorage.setItem("selectedFeed", this.selectedFeed)
         },
@@ -2316,6 +2379,38 @@
             tweet.likePending = false
           }
         },
+        openReportModal(tweet) {
+          if (tweet.reportPending) return;
+          tweet.reportError = "";
+          this.reportTweet = tweet;
+          if (!this.ozoneReportTokenNames.length && !this.reportTokensLoading) this.loadReportTokens();
+        },
+        closeReportModal() {
+          if (!this.reportTweet?.reportPending) this.reportTweet = null;
+        },
+        async reportPost(tweet, tokenName) {
+          if (!tweet || tweet.reportPending || !this.ozoneReportTokenNames.some(token => token.name === tokenName)) return;
+          tweet.reportPending = true;
+          try {
+
+            await createReport(this.auth.session, {
+              uri: tweet.uri,
+              cid: tweet.cid,
+              $type: "com.atproto.repo.strongRef",
+            }, tokenName);
+
+            tweet.reportError = "";
+            tweet.reported = true;
+            this.recentReports.add(tokenName)
+            if (this.likeTracker[tweet.uri]) this.likeTracker[tweet.uri].reported = true;
+            this.reportTweet = null;
+          } catch (error) {
+            console.error(error);
+            tweet.reportError = error.message || "Unable to report post."
+          } finally {
+            tweet.reportPending = false
+          }
+        },
         async startLogin() {
           const handle = oauth.normalizeHandle(this.auth.handleInput);
           if (!handle) {
@@ -2349,6 +2444,18 @@
           // console.log({ menuString })
           localStorage.setItem("menu", menuString)
 
+        },
+        loadRecentReports() {
+          const reportString = localStorage.getItem("recentReports")
+          const reports = JSON.parse(reportString)
+          reports?.forEach(reportName => this.recentReports.add(reportName))
+  
+        },
+        saveReportName(name) {
+          this.recentReports.add(name)
+          const str = JSON.stringify([...this.recentReports])
+          // console.log({ menuString })
+          localStorage.setItem("recentReports", str)
         },
         updateVideoPlayback(video, inView, enabled) {
           if (enabled && inView && video.readyState >= 2) {
@@ -3625,6 +3732,55 @@
       const url = `${session.pdsEndpoint}/xrpc/app.bsky.actor.getPreferences`;
       return oauth.fetch(session, url);
     }
+    async function getOzoneReportTokens() {
+      const authorityDid = "did:plc:33dt5kftu3jq2h5h4jjlqezt";
+
+      // 1. Resolve which PDS hosts the ozone-lexicons account
+      const didRes = await fetch(`https://plc.directory/${authorityDid}`);
+      const didDoc = await didRes.json();
+      const pdsUrl = didDoc.service.find((s) => s.id === "#atproto_pds").serviceEndpoint;
+
+      // 2. Fetch the lexicon record directly from that PDS
+      const url = new URL("/xrpc/com.atproto.repo.getRecord", pdsUrl);
+      url.searchParams.set("repo", authorityDid);
+      url.searchParams.set("collection", "com.atproto.lexicon.schema");
+      url.searchParams.set("rkey", "tools.ozone.report.defs");
+
+      const res = await fetch(url.toString());
+      const data = await res.json();
+      const defs = data.value?.defs ?? {};
+      console.log("ozone data", data)
+      return Object.entries(defs)
+        .filter(([_, def]) => def.type === "token")
+        .map(([name, def]) => ({
+          name,
+          description: def.description ?? "",
+        }));
+    }
+
+    async function createReport(session, subject, tokenName) {
+      if (!subject?.uri || !subject?.cid) {
+        throw new Error("Missing the post URI or CID needed to report a post.");
+      }
+      const reason = `tools.ozone.report.defs#${tokenName}`
+      return oauth.fetch(
+        session,
+        `${session.pdsEndpoint}/xrpc/com.atproto.moderation.createReport`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            reasonType: reason,
+            subject,
+            modTool: { name: "bluesky-popular" }
+          }),
+        }
+      );
+    }
+
+
 
     async function createLikeRecord(session, subject) {
       if (!subject?.uri || !subject?.cid) {

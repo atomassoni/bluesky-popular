@@ -36,7 +36,7 @@
       }
     };
     window.readSeenPosts = readSeenPosts
-    
+
     const notifySeenPostsListeners = () => {
       const records = Object.values(readSeenPosts());
       seenPostsListeners.forEach(listener => listener(records));
@@ -3311,10 +3311,12 @@
                   this.rkeyMap.delete(key);
                 }
               }
+              const allSeenPosts = window.readSeenPosts()
               for (const uri in this.likeTracker) {
+                const seentracking = allSeenPosts?.[uri];
                 if (this.likeTracker[uri]?.content) {
                   newCount++
-                } else if (this.likeTracker[uri].likeHistoryLength < 6) {
+                } else if (this.likeTracker[uri].likeHistoryLength < 6 && !seentracking) {
                   delete this.likeTracker[uri]
                 }
               }
